@@ -50,7 +50,7 @@ label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
 .dia .resumen{font-size:14px;color:var(--mut);text-align:right;white-space:nowrap}
 .barra{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin:8px 0 4px}
 .barra i{display:block;height:100%;background:var(--acc);width:0;transition:width .3s}
-.chips{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;padding:4px 0 2px}
+.chips{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;padding:4px 0 2px}
 .chips button{min-height:44px;padding:0;border-radius:10px;font-size:14px;background:transparent;font-weight:500}
 .chips button.on{background:var(--txt);border-color:var(--txt);color:#000;font-weight:600}
 
@@ -177,10 +177,10 @@ nav button.on{color:#000;background:var(--txt);border-radius:10px;font-weight:60
 const $ = s => document.querySelector(s);
 const app = $('#app');
 const KEY = 'registro-gym-v2';
-const DIAS = [['dom','Domingo'],['lun','Lunes'],['mar','Martes'],['mie','Miércoles'],['jue','Jueves'],['vie','Viernes']];
+const DIAS = [['dom','Domingo'],['lun','Lunes'],['mar','Martes'],['mie','Miércoles'],['jue','Jueves'],['vie','Viernes'],['sab','Sábado']];
 const NOMBRE_DIA = Object.fromEntries(DIAS);
-const DIA_DE_HOY = ['dom','lun','mar','mie','jue','vie','dom'];
-const NOTA_GRUPO = {'Técnica':'Descanso de 30 s entre series','Core':'Descanso de 45–60 s entre series'};
+const DIA_DE_HOY = ['dom','lun','mar','mie','jue','vie','sab'];
+const NOTA_GRUPO = {};
 const BLOQUES = [['calentamiento','Calentamiento'],['principal','Principal'],['estiramiento','Estiramiento']];
 const NOMBRE_BLOQUE = Object.fromEntries(BLOQUES);
 const LB_MANC = [3,5,10,15,20,25,30,35,40,45,50];
@@ -193,26 +193,26 @@ const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto'
 const ej = o => ({bloque:'principal', tipo:'reps', equipo:'libre', unidad:'kg', paso:1, series:3, objetivo:'10', ss:'', indicacion:'', pesoObj:null, porLado:false, ...o});
 
 // Versión de la rutina. Si los datos guardados son de una versión anterior, se reemplaza la rutina (los registros se conservan).
-const RUT_VER = 2;
+const RUT_VER = 3;
 
 // Bloques compartidos: se copian a cada día que los usa.
 const LISTA = (pref, bloque, items) => items.map((x, i) => ({id: `${pref}-${bloque.slice(0,3)}${i}`, bloque, tipo:'lista', ...x}));
-const CAL_RODILLA = [
-  {nombre:'Bici estática', objetivo:'3–5 min'},
-  {nombre:'Spanish squat (agarrado del rack)', objetivo:'5 × 45 s'},
-  {nombre:'Extensión isométrica de rodilla (~60°)', objetivo:'3 × 45 s'},
-  {nombre:'Sentadilla lateral', objetivo:'15 reps'},
-  {nombre:'Caminata hacia atrás', objetivo:'2 min'},
+const CAL_LOWER = [
+  {nombre:'Bici estática', objetivo:'5 min'},
+  {nombre:'Spanish squat (agarrado del rack)', objetivo:'3 × 45 s'},
+  {nombre:'Extensión isométrica de rodilla', objetivo:'2 × 45 s'},
   {nombre:'Puente de glúteo', objetivo:'2 × 12'},
+  {nombre:'Tibial anterior', objetivo:'1 × 20'},
 ];
 const CAL_UPPER = [
-  {nombre:'Bici estática', objetivo:'3–5 min'},
+  {nombre:'Bici estática', objetivo:'3 min'},
   {nombre:'Círculos de brazo', objetivo:'10 adelante y 10 atrás', indicacion:'Pequeños a grandes'},
-  {nombre:'Wall slides', objetivo:'2 × 10', indicacion:'Hasta donde no duela'},
-  {nombre:'Gato-camello + rotación torácica', objetivo:'8 + 8 por lado'},
-  {nombre:'Rotación externa con cable ligero', objetivo:'2 × 15', indicacion:'Codo fijo'},
-  {nombre:'Aproximación press al 50%', objetivo:'10–12 reps', indicacion:'Antes del primer press'},
-  {nombre:'Aproximación press al 70%', objetivo:'5–6 reps', indicacion:'Antes del primer press'},
+  {nombre:'Wall slides', objetivo:'1 × 10', indicacion:'Hasta donde no duela'},
+  {nombre:'Gato-camello', objetivo:'8 reps'},
+  {nombre:'Rotación torácica', objetivo:'8 por lado'},
+  {nombre:'Rotación externa con cable', objetivo:'1 × 15', indicacion:'Peso muy ligero · codo fijo'},
+  {nombre:'Aproximación press al 50%', objetivo:'1 × 10–12', indicacion:'Antes del primer press'},
+  {nombre:'Aproximación press al 70%', objetivo:'1 × 5–6', indicacion:'Antes del primer press'},
 ];
 const EST_LOWER = [
   {nombre:'Isquiotibiales', objetivo:'2 × 30 s por pierna', indicacion:'Pierna estirada sobre banca o sentado · espalda recta'},
@@ -231,12 +231,6 @@ const EST_UPPER = [
   {nombre:'Antebrazo: flexores y extensores', objetivo:'30 s cada uno'},
   {nombre:'Rotación torácica en el piso', objetivo:'8 por lado'},
 ];
-const EST_MARTES = [
-  {nombre:'Pecho en pared', objetivo:'2 × 30 s por lado'},
-  {nombre:'Brazo cruzado al pecho', objetivo:'2 × 30 s por brazo'},
-  {nombre:'Trapecio superior', objetivo:'2 × 30 s por lado'},
-  {nombre:'Pantorrilla en pared', objetivo:'2 × 30 s por pierna', indicacion:'Talón pegado al piso'},
-];
 const EST_CORE = [
   {nombre:'Gato-camello', objetivo:'8 reps', indicacion:'Lento'},
   {nombre:'Rotación torácica en el piso (open book)', objetivo:'8 por lado', indicacion:'Sin forzar'},
@@ -247,98 +241,80 @@ const EST_CORE = [
 const REGLA_HOMBRO = 'Regla del hombro: dolor máximo 3/10 y que se resuelva en 24 h. Si algo duele, corta ese ejercicio.';
 
 const SEED = {
-  dom:{titulo:'Lower 1', nota:'', ejercicios:[
-    ...LISTA('dom','calentamiento',CAL_RODILLA),
-    ej({id:'dom-1', nombre:'Jump hold', unidad:'', series:4, objetivo:'5', indicacion:'Peso corporal · RIR 0–1'}),
-    ej({id:'dom-2', nombre:'Sentadilla búlgara', equipo:'mancuerna', unidad:'lb', pesoObj:25, series:4, objetivo:'6–8', porLado:true, indicacion:'25 lb por mano · RIR 2'}),
-    ej({id:'dom-3', nombre:'RDL a una pierna', equipo:'mancuerna', unidad:'lb', pesoObj:15, series:3, objetivo:'8–10', porLado:true, indicacion:'15–20 lb · RIR 2–3'}),
-    ej({id:'dom-4', nombre:'Curl de pierna', unidad:'barras', paso:0.5, pesoObj:3.5, series:3, objetivo:'12', indicacion:'3.5–4 barras · RIR 1–2'}),
-    ej({id:'dom-5', nombre:'Step-down excéntrico', unidad:'', series:3, objetivo:'8–10', porLado:true, indicacion:'Sin peso · bajada de 3–4 s · control'}),
-    ej({id:'dom-6', nombre:'Máquina de aductores (cerrando)', unidad:'barras', series:3, objetivo:'12–15', indicacion:'Calibra · RIR 1–2'}),
-    ej({id:'dom-7', nombre:'Máquina de abductores (abriendo)', unidad:'barras', series:2, objetivo:'15', indicacion:'Calibra · RIR 2'}),
-    ej({id:'dom-8', nombre:'Pantorrilla en press', unidad:'barras', series:4, objetivo:'15–20', indicacion:'Calibra · RIR 1'}),
-    ...LISTA('dom','estiramiento',EST_LOWER),
+  dom:{titulo:'Lower A (pesado)', nota:'', ejercicios:[
+    ...LISTA('r3-dom','calentamiento',CAL_LOWER),
+    ej({id:'r3-dom-p1', grupo:'Potencia', nombre:'Jump hold', series:3, objetivo:'5', indicacion:'Peso corporal'}),
+    ej({id:'r3-dom-p2', grupo:'Potencia', nombre:'Scoop toss', equipo:'libre', unidad:'lb', paso:1, series:3, objetivo:'5', indicacion:'Balón de 10–12 lb'}),
+    ej({id:'r3-dom-1', nombre:'Sentadilla búlgara', equipo:'mancuerna', unidad:'lb', pesoObj:25, series:3, objetivo:'6–8', porLado:true, indicacion:'25–30 lb por mano · RIR 1–2 · si la rodilla está en 3/10 o más: prensa unilateral 3 × 8–10'}),
+    ej({id:'r3-dom-2', nombre:'RDL a una pierna', equipo:'mancuerna', unidad:'lb', pesoObj:30, series:3, objetivo:'8–10', porLado:true, indicacion:'30–35 lb · RIR 2'}),
+    ej({id:'r3-dom-3', ss:'A', nombre:'Curl de pierna', unidad:'barras', paso:0.5, pesoObj:4.5, series:3, objetivo:'12', indicacion:'4.5 barras'}),
+    ej({id:'r3-dom-4', ss:'A', nombre:'Pantorrilla de pie', unidad:'barras', series:4, objetivo:'15–20', indicacion:'Calibra'}),
+    ej({id:'r3-dom-5', nombre:'Zancada lateral', series:3, objetivo:'8', porLado:true, indicacion:'RIR 2'}),
+    ej({id:'r3-dom-6', ss:'B', nombre:'Aductores', unidad:'barras', series:2, objetivo:'12–15', indicacion:'Calibra'}),
+    ej({id:'r3-dom-7', ss:'B', nombre:'Abductores', unidad:'barras', series:2, objetivo:'15', indicacion:'Calibra'}),
+    ej({id:'r3-dom-8', nombre:'Hiperextensión 45°', series:2, objetivo:'12', indicacion:'Peso corporal'}),
+    ...LISTA('r3-dom','estiramiento',EST_LOWER),
   ]},
-  lun:{titulo:'Upper 1', nota:REGLA_HOMBRO, ejercicios:[
-    ...LISTA('lun','calentamiento',CAL_UPPER),
-    ej({id:'lun-1', ss:'A', nombre:'Press declinado con mancuernas', equipo:'mancuerna', unidad:'lb', pesoObj:30, series:3, objetivo:'8–10', indicacion:'30 lb c/u · pausa 1–2 s abajo · bajada de 3 s · RIR 1–2'}),
-    ej({id:'lun-2', ss:'A', nombre:'Dead bug', unidad:'', porLado:true, series:3, objetivo:'10', indicacion:'Peso corporal'}),
-    ej({id:'lun-3', ss:'B', nombre:'Remo unilateral en máquina (agarre neutro)', unidad:'kg', pesoObj:17.5, series:3, objetivo:'8–10', indicacion:'17–18 kg por lado · RIR 1–2'}),
-    ej({id:'lun-4', ss:'B', nombre:'Bird dog', unidad:'', porLado:true, series:3, objetivo:'10', indicacion:'Peso corporal'}),
-    ej({id:'lun-5', ss:'C', nombre:'Fly declinado', equipo:'mancuerna', unidad:'lb', pesoObj:17.5, series:2, objetivo:'12–15', indicacion:'17.5 lb c/u · RIR 1–2'}),
-    ej({id:'lun-6', ss:'C', nombre:'Suitcase carry', equipo:'mancuerna', unidad:'lb', pesoObj:30, series:3, objetivo:'20–30 m', porLado:true, indicacion:'30 lb o más · por lado'}),
-    ej({id:'lun-7', nombre:'Elevación en plano escapular (scaption)', equipo:'mancuerna', unidad:'lb', pesoObj:5, series:2, objetivo:'12–15', indicacion:'5–7.5 lb · pulgares arriba, 30° al frente · solo hasta donde no duela · RIR 3'}),
-    ej({id:'lun-8', nombre:'Face pull', unidad:'barras', pesoObj:4, series:3, objetivo:'15', indicacion:'4 barras · RIR 2'}),
-    ej({id:'lun-9', nombre:'Press francés con barra', series:3, objetivo:'8–12', indicacion:'Calibra · RIR 1–2'}),
-    ej({id:'lun-10', nombre:'Curl predicador', unidad:'barras', pesoObj:3, series:2, objetivo:'12', indicacion:'3 barras · RIR 1'}),
-    ej({id:'lun-11', nombre:'Curl de muñeca invertido (palma abajo)', equipo:'mancuerna', unidad:'lb', pesoObj:10, series:2, objetivo:'15–20', indicacion:'10–12.5 lb · RIR 1'}),
-    ...LISTA('lun','estiramiento',EST_UPPER),
+  lun:{titulo:'Upper A (empuje)', nota:REGLA_HOMBRO, ejercicios:[
+    ...LISTA('r3-lun','calentamiento',CAL_UPPER),
+    ej({id:'r3-lun-p1', grupo:'Potencia', nombre:'Push press', equipo:'mancuerna', unidad:'lb', pesoObj:15, series:3, objetivo:'5', indicacion:'15–20 lb c/mano'}),
+    ej({id:'r3-lun-p2', grupo:'Potencia', nombre:'Pase de pecho con balón', series:3, objetivo:'6'}),
+    ej({id:'r3-lun-1', nombre:'Press declinado', equipo:'mancuerna', unidad:'lb', pesoObj:35, series:3, objetivo:'8–10', indicacion:'35 lb c/u · bajada de 4 s · pausa de 2 s abajo · RIR 1–2'}),
+    ej({id:'r3-lun-2', nombre:'Remo en T con apoyo de pecho (agarre neutro)', equipo:'libre', unidad:'lb', paso:2.5, series:3, objetivo:'8–10', indicacion:'RIR 1–2'}),
+    ej({id:'r3-lun-3', nombre:'Pec deck o fly plano', unidad:'barras', series:2, objetivo:'12–15', indicacion:'RIR 1–2'}),
+    ej({id:'r3-lun-4', ss:'A', nombre:'Scaption', equipo:'libre', unidad:'lb', paso:2.5, pesoObj:7.5, series:2, objetivo:'12–15', indicacion:'7.5 lb · RIR 2–3'}),
+    ej({id:'r3-lun-5', ss:'A', nombre:'Face pull', unidad:'barras', series:3, objetivo:'15', indicacion:'Calibra · RIR 2–3'}),
+    ej({id:'r3-lun-6', ss:'B', nombre:'Press francés', series:3, objetivo:'8–12', indicacion:'RIR 1–2'}),
+    ej({id:'r3-lun-7', ss:'B', nombre:'Curl martillo', equipo:'libre', unidad:'lb', paso:2.5, series:3, objetivo:'10–12', indicacion:'Calibra · RIR 1–2'}),
+    ...LISTA('r3-lun','estiramiento',EST_UPPER),
   ]},
-  mar:{titulo:'Rehab', nota:'Después del vóley, ligero. Si la rodilla quedó cargada del vóley, haz solo Wall sit y Spanish squat.', ejercicios:[
-    ej({id:'mar-1', grupo:'Rodilla', nombre:'Wall sit', tipo:'tiempo', series:4, objetivo:'30–45', paso:5}),
-    ej({id:'mar-2', grupo:'Rodilla', nombre:'Spanish squat', tipo:'tiempo', series:5, objetivo:'45', paso:5}),
-    ej({id:'mar-3', grupo:'Rodilla', nombre:'Extensión de cuádriceps en máquina', unidad:'barras', series:3, objetivo:'12–15', indicacion:'Bajada de 3 s'}),
-    ej({id:'mar-4', grupo:'Rodilla', nombre:'Sentadilla con inclinación (peso corporal)', unidad:'', series:3, objetivo:'10–15', indicacion:'Bajada lenta'}),
-    ej({id:'mar-5', grupo:'Hombro · elevación', nombre:'Wall slides', unidad:'', series:2, objetivo:'10–12'}),
-    ej({id:'mar-6', grupo:'Hombro · elevación', nombre:'Flexión de hombro acostado en banca', unidad:'', series:2, objetivo:'10'}),
-    ej({id:'mar-7', grupo:'Hombro · elevación', nombre:'Scaption sin peso', unidad:'', series:2, objetivo:'10'}),
-    ej({id:'mar-8', grupo:'Hombro · elevación', nombre:'Y en banca inclinada, boca abajo', unidad:'', series:2, objetivo:'8–10'}),
-    ej({id:'mar-9', grupo:'Hombro · empuje', nombre:'Push-up plus en pared', unidad:'', series:2, objetivo:'10–15'}),
-    ej({id:'mar-10', grupo:'Hombro · empuje', nombre:'Press de pecho en máquina, agarre neutro', unidad:'', series:2, objetivo:'12–15', indicacion:'Muy ligero'}),
-    ej({id:'mar-11', grupo:'Hombro · empuje', nombre:'Rotación externa con cable', unidad:'', series:1, objetivo:'15'}),
-    ...LISTA('mar','estiramiento',EST_MARTES),
+  mar:{titulo:'Core A (duro)', nota:'Después del vóley.', ejercicios:[
+    ej({id:'r3-mar-p1', grupo:'Potencia', nombre:'Lanzamiento rotacional con balón', porLado:true, series:3, objetivo:'5'}),
+    ej({id:'r3-mar-1', grupo:'Core', nombre:'Dead bug con balón', porLado:true, series:3, objetivo:'10'}),
+    ej({id:'r3-mar-2', grupo:'Core', nombre:'Hollow body con balón', tipo:'tiempo', series:3, objetivo:'30–40', paso:5}),
+    ej({id:'r3-mar-3', grupo:'Core', nombre:'Plancha con arrastre de KB', porLado:true, series:3, objetivo:'6', indicacion:'Kettlebell'}),
+    ej({id:'r3-mar-4', grupo:'Core', nombre:'Plancha lateral con elevación de cadera', porLado:true, series:3, objetivo:'10'}),
+    ej({id:'r3-mar-5', grupo:'Core', nombre:'Suitcase carry con KB', porLado:true, series:3, objetivo:'30 m', indicacion:'Kettlebell'}),
+    ej({id:'r3-mar-6', grupo:'Core', nombre:"Farmer's carry", series:3, objetivo:'30 m'}),
+    ...LISTA('r3-mar','estiramiento',EST_CORE),
   ]},
-  mie:{titulo:'Técnica + Core en casa', nota:'', ejercicios:[
-    ...LISTA('mie','calentamiento',[
-      {nombre:'Círculos de brazo', objetivo:'10 adelante y 10 atrás', indicacion:'Pequeños, que vayan creciendo'},
-      {nombre:'Rotación de hombros', objetivo:'10 adelante y 10 atrás'},
-      {nombre:'Gato-camello', objetivo:'8 reps'},
-    ]),
-    ej({id:'w1', grupo:'Técnica', nombre:'Posición base + deslizamientos defensivos', tipo:'tiempo', series:3, objetivo:'30', paso:5, indicacion:'Sin salto. Cadera baja, pecho arriba. 3–4 pasos laterales, frena y regresa'}),
-    ej({id:'w2', grupo:'Técnica', nombre:'Footwork de aproximación en seco', series:3, objetivo:'8', indicacion:'Sin salto. Velocidad media, 3 pasos'}),
-    ej({id:'w3', grupo:'Técnica', nombre:'Pase de antebrazo contra pared (balón ponchado, ~1.5 m)', series:3, objetivo:'25–30', indicacion:'Toques. Brazos bajo la altura del hombro'}),
-    ej({id:'w4', grupo:'Técnica', nombre:'Recepción: plataforma + desplazamiento lateral y regreso', series:3, objetivo:'10', indicacion:'Una repetición = ir a un lado y volver. Alterna lados'}),
-    ej({id:'w5', grupo:'Técnica', nombre:'Rebote y atrapada a una mano con la pelotita', equipo:'libre', unidad:'lb', pesoObj:2, series:3, objetivo:'10', porLado:true, indicacion:'Pelotita de 2 lb · de abajo hacia arriba · por mano'}),
-    ej({id:'w6', grupo:'Técnica', nombre:'Rebote con cambio de dirección con la pelotita', equipo:'libre', unidad:'lb', pesoObj:2, series:3, objetivo:'10', indicacion:'Pelotita de 2 lb · lanzamiento en ángulo, de abajo hacia arriba'}),
-    ej({id:'w7', grupo:'Core', nombre:'Hollow body hold', tipo:'tiempo', series:3, objetivo:'20–30', paso:5}),
-    ej({id:'w8', grupo:'Core', nombre:'Dead bug con mancuerna', equipo:'mancuerna', unidad:'lb', pesoObj:10, series:3, objetivo:'10', porLado:true, indicacion:'Mancuerna de 10 lb'}),
-    ej({id:'w9', grupo:'Core', nombre:'Reverse crunch', series:3, objetivo:'12–15'}),
-    ej({id:'w10', grupo:'Core', nombre:'Crunch con mancuerna en el pecho', equipo:'mancuerna', unidad:'lb', pesoObj:10, series:3, objetivo:'12–15', indicacion:'Mancuerna de 10 lb'}),
-    ej({id:'w11', grupo:'Core', nombre:'Plancha lateral con elevación de cadera', series:3, objetivo:'10', porLado:true}),
-    ej({id:'w12', grupo:'Core', nombre:'Suitcase carry con mochila', unidad:'kg', pesoObj:15, series:3, objetivo:'30 m', porLado:true, indicacion:'Mochila de 15–20 kg · alternativa: 30–40 s por lado'}),
-    ej({id:'w13', grupo:'Core', nombre:'Bird dog con pausa', series:3, objetivo:'8', porLado:true, indicacion:'Pausa de 3 s'}),
-    ...LISTA('mie','estiramiento', EST_CORE),
+  mie:{titulo:'Descanso', nota:'Día de descanso. Sin gym.', ejercicios:[]},
+  jue:{titulo:'Upper B (jalón)', nota:'Después del vóley. ' + REGLA_HOMBRO, ejercicios:[
+    ...LISTA('r3-jue','calentamiento',CAL_UPPER),
+    ej({id:'r3-jue-p1', grupo:'Potencia', nombre:'Pase de pecho con balón', series:3, objetivo:'6–8'}),
+    ej({id:'r3-jue-1', nombre:'Jalón al pecho (asa corta)', unidad:'barras', pesoObj:6, series:3, objetivo:'8–10', indicacion:'6 barras · RIR 1 · semana A: agarre neutro · semana B: supino'}),
+    ej({id:'r3-jue-2', nombre:'Press inclinado', equipo:'mancuerna', unidad:'lb', pesoObj:30, series:3, objetivo:'8–10', indicacion:'30–35 lb c/u · bajada de 4 s · pausa de 2 s · RIR 1–2'}),
+    ej({id:'r3-jue-3', nombre:'Pec deck o fly plano', unidad:'barras', series:2, objetivo:'12–15', indicacion:'RIR 1–2'}),
+    ej({id:'r3-jue-4', nombre:'Remo sentado unilateral con apoyo de pecho', equipo:'libre', unidad:'lb', paso:2.5, series:3, objetivo:'10–12', indicacion:'RIR 2'}),
+    ej({id:'r3-jue-5', ss:'A', nombre:'Reverse fly en pec deck', unidad:'barras', series:3, objetivo:'12–15', indicacion:'RIR 2–3'}),
+    ej({id:'r3-jue-6', ss:'A', nombre:'Elevación lateral en cable (lean-away)', unidad:'barras', series:3, objetivo:'12–15', indicacion:'Muy ligero · RIR 2–3'}),
+    ej({id:'r3-jue-7', ss:'B', nombre:'Curl supino', equipo:'libre', unidad:'lb', paso:2.5, series:3, objetivo:'10–12', indicacion:'RIR 1–2'}),
+    ej({id:'r3-jue-8', ss:'B', nombre:'Extensión de tríceps unilateral en polea', unidad:'barras', series:3, objetivo:'10–12', indicacion:'Calibra · RIR 1–2'}),
+    ej({id:'r3-jue-9', nombre:'Curl de muñeca palma arriba', equipo:'mancuerna', unidad:'lb', pesoObj:15, series:2, objetivo:'15–20', indicacion:'15–17.5 lb'}),
+    ...LISTA('r3-jue','estiramiento',EST_UPPER),
   ]},
-  jue:{titulo:'Lower 2', nota:'', ejercicios:[
-    ...LISTA('jue','calentamiento',CAL_RODILLA),
-    ej({id:'jue-1', nombre:'Swing con mancuerna', equipo:'mancuerna', unidad:'lb', pesoObj:30, series:4, objetivo:'8', indicacion:'30 lb · cadera explosiva · RIR 3–4'}),
-    ej({id:'jue-2', nombre:'Jump hold', unidad:'', series:4, objetivo:'5', indicacion:'Peso corporal · RIR 0–1'}),
-    ej({id:'jue-3', nombre:'Sentadilla copa', equipo:'mancuerna', unidad:'lb', pesoObj:50, series:3, objetivo:'8–10', indicacion:'50–55 lb · RIR 2'}),
-    ej({id:'jue-4', nombre:'Pull-through en polea baja con cuerda', unidad:'barras', series:3, objetivo:'12–15', indicacion:'Calibra · RIR 2'}),
-    ej({id:'jue-5', ss:'A', nombre:'Curl de pierna', unidad:'barras', paso:0.5, pesoObj:3.5, series:3, objetivo:'12', indicacion:'3.5–4 barras · RIR 1–2'}),
-    ej({id:'jue-6', ss:'A', nombre:'Farmer’s carry', equipo:'mancuerna', unidad:'lb', pesoObj:30, series:3, objetivo:'30 m', indicacion:'30–35 lb c/u · RIR 1–2'}),
-    ej({id:'jue-7', nombre:'Máquina de aductores', unidad:'barras', series:3, objetivo:'12–15', indicacion:'Calibra · RIR 1–2'}),
-    ej({id:'jue-8', nombre:'Desplazamientos laterales', unidad:'', series:3, objetivo:'10 pasos', porLado:true, indicacion:'Peso corporal · técnica'}),
-    ej({id:'jue-9', nombre:'Pantorrilla en press', unidad:'barras', series:4, objetivo:'15–20', indicacion:'Calibra · RIR 1'}),
-    ...LISTA('jue','estiramiento',EST_LOWER),
+  vie:{titulo:'Lower B (moderado)', nota:'', ejercicios:[
+    ...LISTA('r3-vie','calentamiento',CAL_LOWER),
+    ej({id:'r3-vie-p1', grupo:'Potencia', nombre:'Swing con KB', equipo:'libre', unidad:'kg', paso:1, pesoObj:12, series:4, objetivo:'8', indicacion:'12–16 kg'}),
+    ej({id:'r3-vie-p2', grupo:'Potencia', nombre:'Step-up explosivo en cajón bajo', porLado:true, series:3, objetivo:'5'}),
+    ej({id:'r3-vie-p3', grupo:'Potencia', nombre:'Jump hold', series:3, objetivo:'5', indicacion:'Peso corporal'}),
+    ej({id:'r3-vie-1', nombre:'Prensa de pierna', equipo:'libre', unidad:'kg', paso:5, series:3, objetivo:'8–10', indicacion:'RIR 2–3 · 70–90° · bajada de 3 s'}),
+    ej({id:'r3-vie-2', nombre:'Hip thrust en Smith', equipo:'libre', unidad:'kg', paso:5, series:3, objetivo:'10–12', indicacion:'RIR 2'}),
+    ej({id:'r3-vie-3', ss:'A', nombre:'Curl de pierna', unidad:'barras', paso:0.5, series:3, objetivo:'12'}),
+    ej({id:'r3-vie-4', ss:'A', nombre:'Pantorrilla sentado', unidad:'barras', series:3, objetivo:'12–15'}),
+    ej({id:'r3-vie-5', nombre:'Paso patinador controlado', porLado:true, series:3, objetivo:'8', indicacion:'Sin salto'}),
+    ej({id:'r3-vie-6', ss:'B', nombre:'Aductores', unidad:'barras', series:2, objetivo:'12–15'}),
+    ej({id:'r3-vie-7', ss:'B', nombre:'Abductores', unidad:'barras', series:2, objetivo:'15'}),
+    ...LISTA('r3-vie','estiramiento',EST_LOWER),
   ]},
-  vie:{titulo:'Upper 2', nota:REGLA_HOMBRO, ejercicios:[
-    ...LISTA('vie','calentamiento',CAL_UPPER),
-    ej({id:'vie-1', nombre:'Jalón al pecho (asa corta neutra)', unidad:'barras', paso:0.5, pesoObj:5.5, series:3, objetivo:'8–10', indicacion:'5.5–6 barras · RIR 1–2'}),
-    ej({id:'vie-2', ss:'A', nombre:'Press inclinado con mancuernas', equipo:'mancuerna', unidad:'lb', pesoObj:30, series:3, objetivo:'8–10', indicacion:'30 lb c/u · pausa 1–2 s abajo · bajada de 3 s · RIR 1–2'}),
-    ej({id:'vie-3', ss:'A', nombre:'Dead bug', unidad:'', porLado:true, series:3, objetivo:'10', indicacion:'Peso corporal'}),
-    ej({id:'vie-4', ss:'B', nombre:'Fly inclinado', equipo:'mancuerna', unidad:'lb', pesoObj:15, series:2, objetivo:'12–15', indicacion:'15–17.5 lb · RIR 1–2'}),
-    ej({id:'vie-5', ss:'B', nombre:'Bird dog', unidad:'', porLado:true, series:3, objetivo:'10'}),
-    ej({id:'vie-6', nombre:'Reverse fly en banca inclinada, boca abajo', equipo:'mancuerna', unidad:'lb', pesoObj:5, series:3, objetivo:'12–15', indicacion:'5–7.5 lb · RIR 2–3'}),
-    ej({id:'vie-7', ss:'C', nombre:'Elevación lateral en cable (lean-away)', unidad:'barras', series:2, objetivo:'12–15', indicacion:'Muy ligero, solo hasta donde no duela · RIR 3'}),
-    ej({id:'vie-8', ss:'C', nombre:'Plancha lateral', tipo:'tiempo', unidad:'', porLado:true, series:3, objetivo:'30', paso:5}),
-    ej({id:'vie-9', nombre:'Extensión en polea alta con barra V, agarre supino', unidad:'barras', series:3, objetivo:'10–12', indicacion:'Calibra · RIR 1–2'}),
-    ej({id:'vie-10', nombre:'Curl martillo', equipo:'mancuerna', unidad:'lb', pesoObj:22, series:2, objetivo:'12', indicacion:'22–25 lb · RIR 1'}),
-    ej({id:'vie-11', nombre:'Curl de muñeca (palma arriba)', equipo:'mancuerna', unidad:'lb', pesoObj:15, series:2, objetivo:'15–20', indicacion:'15–17.5 lb · RIR 1'}),
-    ej({id:'vie-t1', grupo:'Técnica', nombre:'Posición base + deslizamientos defensivos', tipo:'tiempo', series:3, objetivo:'30', paso:5}),
-    ej({id:'vie-t2', grupo:'Técnica', nombre:'Footwork de aproximación en seco', series:3, objetivo:'8'}),
-    ej({id:'vie-t3', grupo:'Técnica', nombre:'Pase de antebrazo con balón ponchado', series:3, objetivo:'25–30'}),
-    ...LISTA('vie','estiramiento', EST_UPPER),
+  sab:{titulo:'Core B (ligero)', nota:'RIR 3–4.', ejercicios:[
+    ej({id:'r3-sab-p1', grupo:'Potencia', nombre:'Rotación en cable explosiva', porLado:true, series:3, objetivo:'5'}),
+    ej({id:'r3-sab-1', grupo:'Core', nombre:'Pallof hold', tipo:'tiempo', porLado:true, series:3, objetivo:'20–30', paso:5}),
+    ej({id:'r3-sab-2', grupo:'Core', nombre:'Reverse crunch', series:3, objetivo:'12–15'}),
+    ej({id:'r3-sab-3', grupo:'Core', nombre:'Crunch en polea o máquina', unidad:'barras', series:3, objetivo:'12–15'}),
+    ej({id:'r3-sab-4', grupo:'Core', nombre:'Bird dog con pausa', porLado:true, series:3, objetivo:'8'}),
+    ej({id:'r3-sab-5', grupo:'Core', nombre:'Superman con pausa de 2 s', series:2, objetivo:'12'}),
+    ...LISTA('r3-sab','estiramiento',EST_CORE),
   ]},
 };
 
@@ -507,7 +483,7 @@ function tarjeta(ex, ses, abierto){
       <div class="c"><input class="v" type="number" inputmode="decimal" value="${val}" data-set="${f}" data-id="${ex.id}" aria-label="${label}">
         <div class="l">${label}</div></div>
       <button data-act="ajustar" data-f="${f}" data-sg="1" data-id="${ex.id}" aria-label="Subir ${label}">+</button></div>`;
-  const pesoLabel = ex.equipo === 'mancuerna' ? 'Mancuerna lb c/u' : ex.equipo === 'disco' ? `Discos kg · paso ${ex.paso}` : `Peso ${ex.unidad || ''} · paso ${ex.paso}`;
+  const pesoLabel = ex.equipo === 'mancuerna' ? 'Mancuerna lb c/u' : ex.equipo === 'disco' ? `Discos kg · paso ${ex.paso}` : `Peso${ex.unidad ? ' (' + ex.unidad + ')' : ''} · paso ${ex.paso}`;
   const sets = seriesDe(ses, ex.id);
   const setsHTML = sets.length ? `<div class="ej-sets">${sets.map((x,i) => {
       const activa = ui.editSid && ui.editSid.sid === x.sid;
@@ -565,7 +541,7 @@ function vistaHoy(){
     <div class="resumen tnum">${completos}/${prin.length} ejercicios</div></div>
     <div class="barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Avance del día"><i style="width:${pct}%"></i></div>
     <div class="meta tnum">${NOMBRE_DIA[ui.dia]} · ${hechasS} de ${totalS} series</div>${d.nota ? `<p class="nota-dia">${esc(d.nota)}</p>` : ''}`;
-  if(!d.ejercicios.length) html += `<p class="meta" style="margin-top:24px">Este día no tiene ejercicios. Agrégalos en Rutina.</p>`;
+  if(!d.ejercicios.length && !d.nota) html += `<p class="meta" style="margin-top:24px">Este día no tiene ejercicios. Agrégalos en Rutina.</p>`;
 
   for(const [clave, etiqueta] of BLOQUES){
     const items = d.ejercicios.filter(e => (e.bloque || 'principal') === clave);
@@ -582,9 +558,9 @@ function vistaHoy(){
     html += grupos.map(g => {
       let cab = '';
       const gr = g.items[0].grupo || null;
-      if(clave === 'principal' && gr && gr !== grupoActual){
+      if(clave === 'principal' && gr !== grupoActual){
         grupoActual = gr;
-        cab = `<div class="sub-sec"><h3>${esc(gr)}</h3>${NOTA_GRUPO[gr] ? `<p class="meta">${esc(NOTA_GRUPO[gr])}</p>` : ''}</div>`;
+        if(gr) cab = `<div class="sub-sec"><h3>${esc(gr)}</h3>${NOTA_GRUPO[gr] ? `<p class="meta">${esc(NOTA_GRUPO[gr])}</p>` : ''}</div>`;
       }
       const inner = g.items.map(e => e.tipo === 'lista' ? tarjetaLista(e, ses) : tarjeta(e, ses, e.id === abierto)).join('');
       return cab + (g.ss && clave==='principal' ? `<div class="sup"><div class="sup-t">Superserie ${esc(g.ss)}</div>${inner}</div>` : inner);
