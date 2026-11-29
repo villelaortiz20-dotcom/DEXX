@@ -144,7 +144,11 @@ label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
 .leyenda{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--mut);margin:10px 0}
 .leyenda i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:1px solid var(--line)}
 
-nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:#000;border-top:1px solid var(--line)}
+#app select{width:100%;min-height:44px;margin-top:6px;background:#111;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:0 10px;font:inherit;font-size:16px}
+.tabla-prog{width:100%;border-collapse:collapse;font-size:13px}
+.tabla-prog th,.tabla-prog td{text-align:left;padding:8px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+.tabla-prog th{color:var(--mut);font-weight:500}
+nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:#000;border-top:1px solid var(--line)}
 nav button{min-height:56px;border:0;background:transparent;font-weight:500;color:var(--mut);padding:0 2px;font-size:14px}
 nav button.on{color:#000;background:var(--txt);border-radius:10px;font-weight:600}
 
@@ -169,6 +173,7 @@ nav button.on{color:#000;background:var(--txt);border-radius:10px;font-weight:60
 <nav>
   <button data-act="tab" data-tab="hoy">Hoy</button>
   <button data-act="tab" data-tab="calendario">Calendario</button>
+  <button data-act="tab" data-tab="progreso">Progreso</button>
   <button data-act="tab" data-tab="rutina">Rutina</button>
 </nav>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -352,7 +357,7 @@ const hoyDate = new Date();
 const ui = {
   tab:'hoy', dia: DIA_DE_HOY[hoyDate.getDay()], abierto: undefined, editando:null, editSid:null,
   cur:{}, scrollTo:null, hint:{}, mes:{y:hoyDate.getFullYear(), m:hoyDate.getMonth()}, diaCal:null,
-  busqueda:''
+  busqueda:'', progEj:null
 };
 
 function guardar(){
@@ -392,7 +397,7 @@ function ultimaVez(id){
 const fmt = x => {
   const lado = x.lado ? ` (${x.lado})` : '';
   if(x.tipo === 'tiempo') return `${x.seg} s${lado}`;
-  if(x.unidad && x.peso > 0) return `${x.peso} ${x.unidad} × ${x.reps}${lado}`;
+  if(x.peso > 0) return `${x.peso} ${x.unidad || 'kg'} × ${x.reps}${lado}`;
   return `${x.reps} reps${lado}`;
 };
 const buscarEj = id => db.rutina[ui.dia].ejercicios.find(e => e.id === id);
@@ -622,6 +627,50 @@ function infoEj(e){
   return `${obj}${peso}${e.ss ? ' · SS ' + esc(e.ss) : ''}`;
 }
 
+function vistaProgreso(){
+  const todos = new Map();
+  for(const d of Object.values(db.rutina)) for(const e of d.ejercicios) if(e.tipo !== 'lista' && !todos.has(e.id)) todos.set(e.id, e.nombre);
+  if(!todos.size) return `<h1>Progreso</h1><p class="meta">Aún no hay ejercicios en la rutina.</p>`;
+  if(!ui.progEj || !todos.has(ui.progEj)) ui.progEj = [...todos.keys()][0];
+  const id = ui.progEj;
+  const sesiones = db.sesiones.filter(s => seriesDe(s, id).length).sort((a,b) => a.fecha.localeCompare(b.fecha));
+  const valor = x => x.tipo === 'tiempo' ? Number(x.seg) || 0 : (x.peso > 0 ? x.peso : x.reps);
+  const usaPeso = sesiones.some(s => seriesDe(s, id).some(x => x.peso > 0));
+  const etiqueta = usaPeso ? 'kg / lb' : 'reps';
+  const puntos = sesiones.map(s => {
+    const ss = seriesDe(s, id);
+    let mejor = ss[0];
+    for(const x of ss) if(valor(x) >= valor(mejor)) mejor = x;
+    return {fecha: s.fecha, v: valor(mejor), rir: mejor.rir, serie: ss};
+  });
+  const opciones = [...todos].map(([k,n]) => `<option value="${esc(k)}" ${k===id?'selected':''}>${esc(n)}</option>`).join('');
+  const sel = `<label class="meta" for="prog-ej">Ejercicio</label><select id="prog-ej" data-prog>${opciones}</select>`;
+  let cuerpo;
+  if(!puntos.length){
+    cuerpo = `<p class="meta">Todavía no hay series registradas de este ejercicio.</p>`;
+  } else {
+    const W = 340, H = 220, pl = 36, pr = 16, pt = 22, pb = 46;
+    const vals = puntos.map(p => p.v);
+    let max = Math.max(...vals), min = Math.min(...vals);
+    if(max === min){ max = max + 1; min = Math.max(0, min - 1); }
+    const pad = (max - min) * 0.15; const hi = max + pad, lo = Math.max(0, min - pad);
+    const X = i => puntos.length === 1 ? (pl + (W-pr))/2 : pl + i*((W-pl-pr)/(puntos.length-1));
+    const Y = v => pt + (1 - (v-lo)/(hi-lo || 1)) * (H-pt-pb);
+    const linea = puntos.length > 1 ? `<polyline fill="none" stroke="#ff6a00" stroke-width="2.5" points="${puntos.map((p,i)=>`${X(i)},${Y(p.v)}`).join(' ')}"/>` : '';
+    const grid = [lo, (lo+hi)/2, hi].map(v => `<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#2a2a2a"/><text x="${pl-6}" y="${Y(v)+4}" text-anchor="end" fill="#8a8a8a" font-size="10">${Math.round(v*10)/10}</text>`).join('');
+    const marcas = puntos.map((p,i) => `
+      <circle cx="${X(i)}" cy="${Y(p.v)}" r="4" fill="#ff6a00"/>
+      <text x="${X(i)}" y="${Y(p.v)-9}" text-anchor="middle" fill="#fff" font-size="11" font-weight="600">${Math.round(p.v*10)/10}</text>
+      <text x="${X(i)}" y="${H-28}" text-anchor="middle" fill="#ff6a00" font-size="10">${p.rir==null?'RIR ?':'RIR '+p.rir}</text>
+      <text x="${X(i)}" y="${H-12}" text-anchor="middle" fill="#8a8a8a" font-size="9">${esc(p.fecha.slice(5).split('-').reverse().join('/'))}</text>`).join('');
+    const svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Progreso de ${esc(todos.get(id))}">${grid}${linea}${marcas}</svg>`;
+    const filas = puntos.map(p => `<tr><td>${esc(p.fecha)}</td><td>${p.serie.map(x => `${esc(fmt(x))} ${esc(rirTxt(x))}`).join('<br>')}</td></tr>`).join('');
+    cuerpo = `<div class="card">${svg}<p class="meta" style="font-size:12px">Eje Y: ${etiqueta} (mejor serie de cada sesión). Naranja: RIR de esa serie.</p></div>
+      <div class="card"><table class="tabla-prog"><thead><tr><th>Fecha</th><th>Series</th></tr></thead><tbody>${filas}</tbody></table></div>`;
+  }
+  return `<h1>Progreso</h1><div class="card">${sel}</div>${cuerpo}`;
+}
+
 function vistaRutina(){
   const d = db.rutina[ui.dia];
   let html = chipsDias() + `<div class="dia"><h1>Rutina</h1><div class="resumen">${NOMBRE_DIA[ui.dia]}</div></div>
@@ -741,21 +790,42 @@ function vistaCalendario(){
 }
 
 // ---------- resumen para pegar en otro chat ----------
+function ultimaVezDe(s, id){
+  const idx = db.sesiones.indexOf(s);
+  const previas = idx >= 0 ? db.sesiones.slice(0, idx) : db.sesiones.filter(x => x !== s);
+  for(const x of [...previas].reverse()){
+    const r = seriesDe(x, id);
+    if(r.length) return {fecha: x.fecha, series: r};
+  }
+  return null;
+}
 function resumen(s){
   const d = db.rutina[s.dia] || {titulo:'', ejercicios:[]};
   const L = [`Entreno ${s.fecha} · ${NOMBRE_DIA[s.dia] || s.dia} (${d.titulo})${s.cerrada ? ' · terminada' : ''}`];
   const ids = [...new Set(s.series.map(x => x.ej))];
-  for(const id of ids){
-    const ss = seriesDe(s, id), e = d.ejercicios.find(x => x.id === id);
-    const total = e ? totalSeries(e) : ss.length;
-    const obj = e ? ` (obj ${e.series} series${e.porLado ? ' por lado' : ''} × ${e.objetivo}${e.tipo==='tiempo'?' s':''}${e.ss?', SS '+e.ss:''})` : '';
-    const estado = e && ss.length < total ? ` · incompleto ${ss.length}/${total}` : '';
-    L.push(`- ${ss[0].nombre}${obj}${estado}: ${ss.map(x => `${fmt(x)} ${rirTxt(x)}`).join(', ')}`);
-    const nota = s.notas?.[id];
+  const principales = d.ejercicios.filter(e => e.tipo !== 'lista' && (e.bloque||'principal')==='principal');
+  for(const e of principales){
+    const ss = seriesDe(s, e.id);
+    const total = totalSeries(e);
+    const obj = ` (obj ${e.series} series${e.porLado ? ' por lado' : ''} × ${e.objetivo}${e.tipo==='tiempo'?' s':''}${e.ss?', SS '+e.ss:''})`;
+    if(ss.length){
+      const estado = ss.length < total ? ` · incompleto ${ss.length}/${total}` : '';
+      L.push(`- ${e.nombre}${obj}${estado}: ${ss.map(x => `${fmt(x)} ${rirTxt(x)}`).join(', ')}`);
+    } else {
+      L.push(`- ${e.nombre}${obj}: sin registro`);
+    }
+    const nota = s.notas?.[e.id]?.trim();
     if(nota) L.push(`  Nota del ejercicio: ${nota}`);
+    const previa = ultimaVezDe(s, e.id);
+    if(previa) L.push(`  Última vez (${previa.fecha}): ${previa.series.map(x => `${fmt(x)} ${rirTxt(x)}`).join(', ')}`);
   }
-  for(const e of d.ejercicios.filter(e => e.tipo !== 'lista' && (e.bloque||'principal')==='principal' && !ids.includes(e.id))){
-    L.push(`- ${e.nombre} (obj ${e.series} series × ${e.objetivo}): sin registro`);
+  for(const id of ids){
+    if(principales.some(e => e.id === id)) continue;
+    const ss = seriesDe(s, id);
+    const nombre = ss[0]?.nombre || id;
+    L.push(`- ${nombre}: ${ss.map(x => `${fmt(x)} ${rirTxt(x)}`).join(', ')}`);
+    const nota = s.notas?.[id]?.trim();
+    if(nota) L.push(`  Nota del ejercicio: ${nota}`);
   }
   const listas = d.ejercicios.filter(e => e.tipo === 'lista');
   for(const [clave, etiqueta] of BLOQUES){
@@ -982,8 +1052,20 @@ document.addEventListener('input', e => {
   }
 });
 
+document.addEventListener('input', e => {
+  const t = e.target;
+  if(t.matches('[data-nota]')){ sesionHoyOCrear().nota = t.value; guardar(); }
+  if(t.matches('[data-nota-ej]')){
+    const s = sesionHoyOCrear();
+    s.notas = s.notas || {};
+    s.notas[t.dataset.notaEj] = t.value.trim();
+    guardar();
+  }
+});
+
 document.addEventListener('change', e => {
   const t = e.target;
+  if(t.matches('[data-prog]')){ ui.progEj = t.value; render(); return; }
   if(t.matches('[data-set]')){
     const c = cur(buscarEj(t.dataset.id)), f = t.dataset.set;
     c[f] = Math.max(0, redondear(Number(t.value) || 0));
@@ -1002,7 +1084,7 @@ document.addEventListener('change', e => {
 
 function render(){
   const y = window.scrollY;
-  const vistas = {hoy: vistaHoy, calendario: vistaCalendario, rutina: vistaRutina};
+  const vistas = {hoy: vistaHoy, calendario: vistaCalendario, progreso: vistaProgreso, rutina: vistaRutina};
   app.innerHTML = vistas[ui.tab]();
   document.querySelectorAll('nav button').forEach(b => {
     const on = b.dataset.tab === ui.tab;
