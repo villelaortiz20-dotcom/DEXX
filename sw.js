@@ -1,4 +1,4 @@
-const CACHE = 'dexx-v12';
+const CACHE = 'dexx-v13';
 const PRECARGA = ['./', './index.html', './manifest.webmanifest', './icon.svg',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
